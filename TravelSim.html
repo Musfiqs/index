@@ -1,0 +1,1885 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>TripSync: Around the World</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%;
+    background: #0a0a12;
+    overflow: hidden;
+    font-family: 'Press Start 2P', system-ui, monospace;
+    color: #fff;
+    touch-action: none;
+  }
+  #game-container {
+    position: relative;
+    width: 100vw; height: 100vh;
+    display: flex; align-items: center; justify-content: center;
+  }
+  canvas#game {
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    background: #1a1a2e;
+    max-width: 100%; max-height: 100%;
+    box-shadow: 0 0 40px rgba(0,0,0,0.8);
+  }
+  .overlay {
+    position: absolute; inset: 0;
+    display: none; flex-direction: column;
+    align-items: center; justify-content: center;
+    background: rgba(10,10,20,0.92);
+    z-index: 20;
+    padding: 16px;
+  }
+  .overlay.active { display: flex; }
+  .panel {
+    background: linear-gradient(160deg, #1e2a44, #152238);
+    border: 4px solid #4a90d9;
+    border-radius: 12px;
+    padding: 24px;
+    max-width: 640px; width: 95%;
+    box-shadow: 0 0 0 4px #1a1a2e, 0 12px 40px rgba(0,0,0,0.6);
+  }
+  h1 { font-size: 28px; color: #ffd166; text-align: center; margin-bottom: 8px; text-shadow: 3px 3px 0 #000; }
+  h2 { font-size: 18px; color: #7bdff2; margin-bottom: 16px; text-align: center; }
+  p, li { font-size: 11px; line-height: 1.7; color: #e0e0e0; }
+  .btn {
+    background: linear-gradient(180deg, #3d8bfd, #1a5fb4);
+    border: 3px solid #7ec8ff;
+    color: #fff;
+    font-family: inherit;
+    font-size: 12px;
+    padding: 12px 20px;
+    margin: 8px;
+    cursor: pointer;
+    border-radius: 8px;
+    transition: transform 0.1s, filter 0.15s;
+    text-shadow: 1px 1px 0 #000;
+  }
+  .btn:hover { transform: scale(1.05); filter: brightness(1.15); }
+  .btn:active { transform: scale(0.97); }
+  .btn.secondary { background: linear-gradient(180deg, #5a5a7a, #3a3a5a); border-color: #8a8aaa; }
+  .btn.danger { background: linear-gradient(180deg, #e74c3c, #c0392b); border-color: #ff8a7a; }
+  .btn.success { background: linear-gradient(180deg, #2ecc71, #27ae60); border-color: #7dcea0; }
+  .char-grid { display: flex; gap: 16px; justify-content: center; flex-wrap: wrap; margin: 20px 0; }
+  .char-card {
+    background: #16213e;
+    border: 3px solid #4a5568;
+    border-radius: 10px;
+    padding: 16px;
+    width: 160px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .char-card:hover, .char-card.selected { border-color: #ffd166; box-shadow: 0 0 16px rgba(255,209,102,0.4); transform: translateY(-4px); }
+  .char-preview { width: 64px; height: 64px; margin: 0 auto 10px; image-rendering: pixelated; }
+  .hud {
+    position: absolute; top: 0; left: 0; right: 0;
+    display: none; justify-content: space-between; align-items: flex-start;
+    padding: 10px 14px;
+    background: linear-gradient(180deg, rgba(0,0,0,0.75), transparent);
+    z-index: 10;
+    pointer-events: none;
+    font-size: 10px;
+  }
+  .hud.active { display: flex; }
+  .hud-left, .hud-right { display: flex; flex-direction: column; gap: 6px; }
+  .hud-bar {
+    background: rgba(0,0,0,0.6);
+    border: 2px solid #4a90d9;
+    border-radius: 6px;
+    padding: 6px 10px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .bar-track { width: 90px; height: 10px; background: #222; border-radius: 4px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 4px; transition: width 0.2s; }
+  .energy-fill { background: linear-gradient(90deg, #2ecc71, #27ae60); }
+  .xp-fill { background: linear-gradient(90deg, #9b59b6, #8e44ad); }
+  .quest-tracker {
+    position: absolute; top: 70px; right: 12px;
+    background: rgba(0,0,0,0.75);
+    border: 2px solid #f39c12;
+    border-radius: 8px;
+    padding: 10px;
+    max-width: 220px;
+    font-size: 9px;
+    z-index: 10;
+    display: none;
+  }
+  .quest-tracker.active { display: block; }
+  .dialogue-box {
+    position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
+    width: min(560px, 92%);
+    background: linear-gradient(180deg, #1a2744, #0f1a2e);
+    border: 4px solid #7bdff2;
+    border-radius: 10px;
+    padding: 16px 18px;
+    z-index: 15;
+    display: none;
+    box-shadow: 0 8px 30px rgba(0,0,0,0.7);
+  }
+  .dialogue-box.active { display: block; }
+  .dialogue-name { color: #ffd166; font-size: 12px; margin-bottom: 8px; }
+  .dialogue-text { font-size: 11px; line-height: 1.6; min-height: 40px; }
+  .dialogue-hint { font-size: 9px; color: #8899aa; margin-top: 10px; text-align: right; }
+  .mobile-controls {
+    position: absolute; bottom: 16px; left: 16px;
+    display: none; z-index: 12;
+  }
+  .mobile-controls.active { display: grid; grid-template-columns: 50px 50px 50px; grid-template-rows: 50px 50px 50px; gap: 4px; }
+  .dpad-btn {
+    width: 50px; height: 50px;
+    background: rgba(30,50,90,0.85);
+    border: 2px solid #5a9;
+    border-radius: 8px;
+    color: #fff;
+    font-size: 18px;
+    display: flex; align-items: center; justify-content: center;
+    user-select: none;
+  }
+  .dpad-btn:active { background: rgba(50,100,180,0.95); }
+  .interact-btn {
+    position: absolute; bottom: 16px; right: 16px;
+    width: 64px; height: 64px;
+    background: rgba(40,100,60,0.9);
+    border: 3px solid #6d6;
+    border-radius: 50%;
+    color: #fff;
+    font-size: 14px;
+    display: none;
+    align-items: center; justify-content: center;
+    z-index: 12;
+    user-select: none;
+  }
+  .interact-btn.active { display: flex; }
+  .notification {
+    position: absolute; top: 80px; left: 50%; transform: translateX(-50%);
+    background: #2ecc71; color: #000;
+    padding: 10px 18px;
+    border-radius: 8px;
+    font-size: 11px;
+    z-index: 30;
+    opacity: 0;
+    transition: opacity 0.3s;
+    pointer-events: none;
+    border: 2px solid #fff;
+  }
+  .notification.show { opacity: 1; }
+  .inventory-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; margin: 16px 0; max-height: 280px; overflow-y: auto; }
+  .inv-item {
+    background: #1a2744;
+    border: 2px solid #4a90d9;
+    border-radius: 8px;
+    padding: 10px;
+    font-size: 10px;
+    text-align: center;
+  }
+  .shop-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 16px 0; }
+  .shop-item {
+    background: #16213e;
+    border: 2px solid #5a7;
+    border-radius: 8px;
+    padding: 12px;
+    font-size: 10px;
+  }
+  .map-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 16px 0; }
+  .map-card {
+    background: #1a2744;
+    border: 3px solid #4a90d9;
+    border-radius: 10px;
+    padding: 14px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .map-card:hover { border-color: #ffd166; }
+  .map-card.locked { opacity: 0.5; cursor: not-allowed; }
+  .map-card.current { border-color: #2ecc71; box-shadow: 0 0 12px rgba(46,204,113,0.4); }
+  .stamp { display: inline-block; width: 48px; height: 48px; border-radius: 50%; margin: 4px; border: 3px dashed #aaa; background: #222; text-align: center; line-height: 42px; font-size: 18px; }
+  .stamp.collected { border-style: solid; border-color: #ffd166; background: #3a2a10; }
+  .about-content { max-height: 360px; overflow-y: auto; text-align: left; }
+  .about-content h3 { color: #7bdff2; margin: 14px 0 6px; font-size: 12px; }
+  .title-anim { animation: pulse 2s ease-in-out infinite; }
+  @keyframes pulse { 0%,100%{transform:scale(1)} 50%{transform:scale(1.03)} }
+  .fade-in { animation: fadeIn 0.4s ease; }
+  @keyframes fadeIn { from{opacity:0;transform:translateY(10px)} to{opacity:1;transform:none} }
+  .minigame-area { background: #0d1b2a; border: 3px solid #7bdff2; border-radius: 10px; padding: 16px; margin: 12px 0; min-height: 180px; }
+  #memory-board { display: grid; grid-template-columns: repeat(4, 60px); gap: 8px; justify-content: center; }
+  .memory-card {
+    width: 60px; height: 60px;
+    background: #1b3a4b;
+    border: 2px solid #4a90d9;
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 24px;
+    cursor: pointer;
+    transition: transform 0.15s;
+  }
+  .memory-card.flipped, .memory-card.matched { background: #2a5a3a; }
+  .memory-card:hover { transform: scale(1.05); }
+</style>
+</head>
+<body>
+<div id="game-container">
+  <canvas id="game" width="640" height="480"></canvas>
+
+  <!-- HUD -->
+  <div class="hud" id="hud">
+    <div class="hud-left">
+      <div class="hud-bar">💰 <span id="hud-money">1000</span></div>
+      <div class="hud-bar">
+        ⚡ <div class="bar-track"><div class="bar-fill energy-fill" id="energy-bar" style="width:100%"></div></div>
+        <span id="hud-energy">100</span>
+      </div>
+      <div class="hud-bar">
+        ★ <div class="bar-track"><div class="bar-fill xp-fill" id="xp-bar" style="width:0%"></div></div>
+        Lv<span id="hud-level">1</span>
+      </div>
+    </div>
+    <div class="hud-right">
+      <div class="hud-bar">📍 <span id="hud-city">New York</span></div>
+      <div class="hud-bar" style="font-size:9px">[M] Map  [I] Inv  [Esc] Pause</div>
+    </div>
+  </div>
+
+  <div class="quest-tracker" id="quest-tracker">
+    <div style="color:#f39c12;margin-bottom:6px">ACTIVE MISSION</div>
+    <div id="quest-text">Explore the city!</div>
+  </div>
+
+  <!-- Dialogue -->
+  <div class="dialogue-box" id="dialogue">
+    <div class="dialogue-name" id="dlg-name">NPC</div>
+    <div class="dialogue-text" id="dlg-text"></div>
+    <div class="dialogue-hint">Press E / Space / Tap to continue</div>
+  </div>
+
+  <!-- Notification -->
+  <div class="notification" id="notification"></div>
+
+  <!-- Mobile controls -->
+  <div class="mobile-controls" id="mobile-controls">
+    <div></div>
+    <div class="dpad-btn" data-dir="up">▲</div>
+    <div></div>
+    <div class="dpad-btn" data-dir="left">◀</div>
+    <div class="dpad-btn" data-dir="down">▼</div>
+    <div class="dpad-btn" data-dir="right">▶</div>
+  </div>
+  <div class="interact-btn" id="interact-btn">E</div>
+
+  <!-- MAIN MENU -->
+  <div class="overlay active" id="menu">
+    <div class="panel fade-in" style="text-align:center">
+      <h1 class="title-anim">TripSync</h1>
+      <h2>Around the World</h2>
+      <p style="margin:16px 0;color:#aab">An interactive pixel-art travel RPG</p>
+      <button class="btn" id="btn-new">New Adventure</button>
+      <button class="btn secondary" id="btn-continue" style="display:none">Continue</button>
+      <button class="btn secondary" id="btn-about">About the Game</button>
+    </div>
+  </div>
+
+  <!-- CHARACTER SELECT -->
+  <div class="overlay" id="char-select">
+    <div class="panel fade-in">
+      <h2>Choose Your Traveler</h2>
+      <div class="char-grid">
+        <div class="char-card" data-char="alex">
+          <canvas class="char-preview" width="64" height="64" id="prev-alex"></canvas>
+          <div style="color:#ff6b6b;font-size:12px">Alex</div>
+          <div style="font-size:9px;margin-top:6px;color:#ccc">The Adventurer<br>+15% Energy efficiency</div>
+        </div>
+        <div class="char-card" data-char="kai">
+          <canvas class="char-preview" width="64" height="64" id="prev-kai"></canvas>
+          <div style="color:#4ecdc4;font-size:12px">Kai</div>
+          <div style="font-size:9px;margin-top:6px;color:#ccc">The Explorer<br>+20% Shop discounts</div>
+        </div>
+        <div class="char-card" data-char="sam">
+          <canvas class="char-preview" width="64" height="64" id="prev-sam"></canvas>
+          <div style="color:#ffe66d;font-size:12px">Sam</div>
+          <div style="font-size:9px;margin-top:6px;color:#ccc">The Backpacker<br>+25% Mission rewards</div>
+        </div>
+      </div>
+      <div style="text-align:center">
+        <button class="btn" id="btn-start" disabled>Start Journey</button>
+        <button class="btn secondary" id="btn-back-menu">Back</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PAUSE -->
+  <div class="overlay" id="pause">
+    <div class="panel fade-in" style="text-align:center">
+      <h2>Paused</h2>
+      <button class="btn" id="btn-resume">Resume</button>
+      <button class="btn secondary" id="btn-inventory-p">Inventory</button>
+      <button class="btn secondary" id="btn-map-p">World Map</button>
+      <button class="btn secondary" id="btn-passport">Passport</button>
+      <button class="btn secondary" id="btn-journal">Travel Journal</button>
+      <button class="btn secondary" id="btn-settings">Settings</button>
+      <button class="btn danger" id="btn-quit">Quit to Menu</button>
+    </div>
+  </div>
+
+  <!-- INVENTORY -->
+  <div class="overlay" id="inventory">
+    <div class="panel fade-in">
+      <h2>Inventory & Passport</h2>
+      <div style="display:flex;gap:20px;flex-wrap:wrap;justify-content:center">
+        <div>
+          <div style="color:#ffd166;margin-bottom:8px;font-size:11px">ITEMS</div>
+          <div class="inventory-grid" id="inv-list"></div>
+        </div>
+        <div>
+          <div style="color:#ffd166;margin-bottom:8px;font-size:11px">PASSPORT STAMPS</div>
+          <div id="stamps"></div>
+          <div style="margin-top:16px;font-size:10px;color:#aaa">Money: $<span id="inv-money">0</span></div>
+        </div>
+      </div>
+      <div style="text-align:center;margin-top:12px">
+        <button class="btn secondary" id="btn-close-inv">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- WORLD MAP -->
+  <div class="overlay" id="worldmap">
+    <div class="panel fade-in">
+      <h2>World Map — Travel Hub</h2>
+      <p style="text-align:center;margin-bottom:12px;font-size:10px;color:#aab">Buy a ticket at the Airport, then select a destination</p>
+      <div class="map-grid" id="map-grid"></div>
+      <div style="text-align:center;margin-top:8px">
+        <button class="btn secondary" id="btn-close-map">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SHOP -->
+  <div class="overlay" id="shop">
+    <div class="panel fade-in">
+      <h2 id="shop-title">Shop</h2>
+      <div class="shop-grid" id="shop-items"></div>
+      <div style="text-align:center">
+        <button class="btn secondary" id="btn-close-shop">Leave Shop</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- JOURNAL -->
+  <div class="overlay" id="journal">
+    <div class="panel fade-in">
+      <h2>Travel Journal</h2>
+      <div id="journal-content" style="font-size:10px;max-height:300px;overflow-y:auto;text-align:left"></div>
+      <div style="text-align:center;margin-top:12px">
+        <button class="btn secondary" id="btn-close-journal">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SETTINGS -->
+  <div class="overlay" id="settings">
+    <div class="panel fade-in" style="text-align:center">
+      <h2>Settings</h2>
+      <button class="btn" id="btn-toggle-sound">Sound: ON</button>
+      <p style="margin:16px 0;font-size:10px;color:#aaa">Controls: WASD / Arrows move<br>E or Space interact<br>M map · I inventory · Esc pause</p>
+      <button class="btn secondary" id="btn-close-settings">Back</button>
+    </div>
+  </div>
+
+  <!-- ABOUT -->
+  <div class="overlay" id="about">
+    <div class="panel fade-in">
+      <h2>About TripSync</h2>
+      <div class="about-content">
+        <p>TripSync: Around the World is a browser-based 2D pixel-art travel RPG built entirely with vanilla HTML, CSS and JavaScript (HTML5 Canvas).</p>
+        <h3>Software Engineering Concepts Demonstrated</h3>
+        <ul style="padding-left:18px">
+          <li><strong>Object-Oriented Programming</strong> — Player, NPC, City and Game classes encapsulate state and behavior.</li>
+          <li><strong>State Management</strong> — Central game state object drives menus, exploration, dialogue and mini-games with clear transitions.</li>
+          <li><strong>Event-Driven Programming</strong> — Keyboard, touch and UI button handlers drive all interactions.</li>
+          <li><strong>Collision Detection</strong> — Tile-based AABB checks prevent walking through buildings and obstacles.</li>
+          <li><strong>Game Loop</strong> — requestAnimationFrame loop handles update (movement, timers) and render (pixel art drawing).</li>
+          <li><strong>Inventory Data Structures</strong> — Arrays and objects track items, stamps, missions and collectibles with safe mutation.</li>
+          <li><strong>Resource Management</strong> — Money and energy budgets, purchase validation and reward gating prevent exploits.</li>
+          <li><strong>Quest Progression & Conditional Logic</strong> — Mission flags, unlock conditions and one-time rewards implement narrative flow.</li>
+        </ul>
+        <p style="margin-top:12px">All graphics are procedurally drawn with Canvas primitives — no external image assets required. Compatible with GitHub Pages.</p>
+      </div>
+      <div style="text-align:center;margin-top:12px">
+        <button class="btn secondary" id="btn-close-about">Back</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MINIGAME OVERLAY -->
+  <div class="overlay" id="minigame">
+    <div class="panel fade-in">
+      <h2 id="mg-title">Mini-Game</h2>
+      <div id="mg-desc" style="font-size:11px;margin-bottom:12px;text-align:center"></div>
+      <div class="minigame-area" id="mg-area"></div>
+      <div style="text-align:center;margin-top:10px">
+        <button class="btn" id="btn-mg-action">Start</button>
+        <button class="btn secondary" id="btn-mg-close">Exit</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- COMPLETION -->
+  <div class="overlay" id="complete">
+    <div class="panel fade-in" style="text-align:center">
+      <h1>🌍 Journey Complete!</h1>
+      <p style="margin:16px 0">You have visited all four destinations and completed the grand adventure!</p>
+      <p>Final Level: <span id="final-level">1</span> · Money: $<span id="final-money">0</span></p>
+      <button class="btn" id="btn-play-again">Play Again</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  // ============ CONSTANTS & CONFIG ============
+  const TILE = 32;
+  const VIEW_W = 20; // tiles
+  const VIEW_H = 15;
+  const CANVAS_W = VIEW_W * TILE; // 640
+  const CANVAS_H = VIEW_H * TILE; // 480
+  const PLAYER_SPEED = 110; // px/s
+  const INTERACT_DIST = 56;
+
+  // ============ CANVAS SETUP ============
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  canvas.width = CANVAS_W;
+  canvas.height = CANVAS_H;
+
+  // ============ GAME STATE ============
+  const state = {
+    mode: 'menu', // menu | charSelect | playing | dialogue | inventory | map | shop | pause | minigame | complete
+    selectedChar: null,
+    player: null,
+    currentCity: 'nyc',
+    unlocked: { nyc: true, cairo: true, tokyo: true, paris: true },
+    stamps: { nyc: false, cairo: false, tokyo: false, paris: false },
+    missions: {},
+    journal: [],
+    soundOn: true,
+    keys: {},
+    touchDir: null,
+    camera: { x: 0, y: 0 },
+    dialogue: { lines: [], index: 0, speaker: '', onComplete: null },
+    shopData: null,
+    minigame: null,
+    lastTime: 0,
+    animFrame: 0,
+    notifyTimer: 0,
+    energyTimer: 0,
+    missionTimers: {}
+  };
+
+  // Character definitions
+  const CHARACTERS = {
+    alex: { name: 'Alex', color: '#e74c3c', hair: '#c0392b', perk: 'energy', desc: 'Adventurer' },
+    kai:  { name: 'Kai',  color: '#1abc9c', hair: '#16a085', perk: 'discount', desc: 'Explorer' },
+    sam:  { name: 'Sam',  color: '#f1c40f', hair: '#f39c12', perk: 'reward', desc: 'Backpacker' }
+  };
+
+  // ============ CITY DATA ============
+  // Tile legend: 0=walk, 1=solid building, 2=road, 3=water/sand special, 4=grass/park, 5=shop door, 6=airport, 7=landmark, 8=tree
+  const CITIES = {
+    nyc: {
+      name: 'New York City',
+      palette: { ground: '#3a3a4a', road: '#2a2a32', building: '#4a5568', accent: '#e74c3c', park: '#2d5a27' },
+      mapW: 18, mapH: 14,
+      startX: 4, startY: 7,
+      mission: {
+        id: 'nyc_landmarks',
+        title: 'Big Apple Explorer',
+        desc: 'Find 3 famous landmarks and buy a pizza slice.',
+        goals: { landmarks: 0, pizza: false },
+        target: { landmarks: 3, pizza: true },
+        reward: { money: 180, xp: 40 }
+      },
+      npcs: [
+        { x: 6, y: 6, name: 'Street Vendor', color: '#e67e22', lines: [
+          "Hot pretzels! Best in the city!",
+          "Landmarks are marked with gold stars. Walk up and press E!",
+          "Pizza shop is south of here. Airport is on the left."
+        ]},
+        { x: 11, y: 4, name: 'Tourist', color: '#3498db', lines: [
+          "Is this Central Park?",
+          "Visit the three gold-star landmarks, then grab a pizza!",
+          "Everything is open — just walk around."
+        ]},
+        { x: 3, y: 10, name: 'Taxi Driver', color: '#f1c40f', lines: [
+          "Where to, pal?",
+          "Airport desk is right next to me if you need to fly.",
+          "This city never sleeps."
+        ]}
+      ],
+      objects: [
+        { x: 9, y: 2, type: 'landmark', id: 'central_park', name: 'Central Park Entrance' },
+        { x: 14, y: 3, type: 'landmark', id: 'empire', name: 'Empire State Building' },
+        { x: 13, y: 9, type: 'landmark', id: 'times_square', name: 'Times Square' },
+        { x: 8, y: 11, type: 'shop', id: 'pizza', name: "Joe's Pizza", items: [
+          { id: 'pizza', name: 'NY Pizza Slice', price: 12, type: 'food', energy: 35 },
+          { id: 'pretzel', name: 'Hot Pretzel', price: 6, type: 'food', energy: 15 },
+          { id: 'soda', name: 'Soda', price: 4, type: 'food', energy: 8 }
+        ]},
+        { x: 2, y: 7, type: 'airport', name: 'JFK Airport Desk' }
+      ]
+    },
+    cairo: {
+      name: 'Cairo',
+      palette: { ground: '#c2a878', road: '#a89060', building: '#8b6914', accent: '#d4a017', park: '#5a7a3a' },
+      mapW: 18, mapH: 14,
+      startX: 3, startY: 8,
+      mission: {
+        id: 'cairo_artifact',
+        title: 'Secrets of the Nile',
+        desc: 'Explore the pyramids and discover a hidden ancient artifact.',
+        goals: { pyramids: 0, artifact: false },
+        target: { pyramids: 2, artifact: true },
+        reward: { money: 220, xp: 50 }
+      },
+      npcs: [
+        { x: 5, y: 7, name: 'Merchant', color: '#e67e22', lines: [
+          "Welcome, traveler! Fine spices and souvenirs!",
+          "The pyramids are to the east — just walk over!",
+          "Look for the golden scarab near the pyramids."
+        ]},
+        { x: 10, y: 4, name: 'Tour Guide', color: '#9b59b6', lines: [
+          "Ah, another seeker of history!",
+          "Walk right up to each pyramid and press E.",
+          "The artifact is between the two pyramids."
+        ]},
+        { x: 2, y: 5, name: 'Camel Keeper', color: '#8e44ad', lines: [
+          "Camel rides? Maybe later.",
+          "Airport is on the west edge.",
+          "Enjoy the desert!"
+        ]}
+      ],
+      objects: [
+        { x: 12, y: 3, type: 'landmark', id: 'great_pyramid', name: 'Great Pyramid' },
+        { x: 14, y: 7, type: 'landmark', id: 'second_pyramid', name: 'Second Pyramid' },
+        { x: 13, y: 5, type: 'artifact', id: 'scarab', name: 'Ancient Scarab' },
+        { x: 7, y: 10, type: 'shop', id: 'bazaar', name: 'Cairo Bazaar', items: [
+          { id: 'falafel', name: 'Falafel Wrap', price: 10, type: 'food', energy: 30 },
+          { id: 'water', name: 'Bottled Water', price: 5, type: 'food', energy: 12 },
+          { id: 'papyrus', name: 'Papyrus Scroll', price: 45, type: 'souvenir' }
+        ]},
+        { x: 1, y: 8, type: 'airport', name: 'Cairo Airport' }
+      ]
+    },
+    tokyo: {
+      name: 'Tokyo',
+      palette: { ground: '#2c3e50', road: '#1a252f', building: '#34495e', accent: '#e91e63', park: '#1e5631' },
+      mapW: 18, mapH: 14,
+      startX: 4, startY: 7,
+      mission: {
+        id: 'tokyo_culture',
+        title: 'Spirit of Japan',
+        desc: 'Collect 3 cultural items and visit a traditional temple.',
+        goals: { items: 0, temple: false },
+        target: { items: 3, temple: true },
+        reward: { money: 200, xp: 45 }
+      },
+      npcs: [
+        { x: 6, y: 5, name: 'Shopkeeper', color: '#e91e63', lines: [
+          "Irasshaimase! Welcome!",
+          "Buy cultural items at the shops, then visit the temple!",
+          "The arcade has a fun memory game too."
+        ]},
+        { x: 12, y: 3, name: 'Student', color: '#3498db', lines: [
+          "Konichiwa!",
+          "Temple is northeast — walk right up and press E.",
+          "Shops sell charms and fans you need."
+        ]},
+        { x: 3, y: 10, name: 'Salaryman', color: '#7f8c8d', lines: [
+          "Busy day...",
+          "Ramen shop is south. Airport is west.",
+          "Have a good trip!"
+        ]}
+      ],
+      objects: [
+        { x: 14, y: 2, type: 'landmark', id: 'temple', name: 'Senso-ji Temple' },
+        { x: 9, y: 10, type: 'shop', id: 'ramen', name: 'Ramen House', items: [
+          { id: 'ramen', name: 'Tonkotsu Ramen', price: 14, type: 'food', energy: 40 },
+          { id: 'onigiri', name: 'Onigiri', price: 7, type: 'food', energy: 18 },
+          { id: 'charm', name: 'Lucky Charm', price: 35, type: 'cultural' },
+          { id: 'fan', name: 'Folding Fan', price: 28, type: 'cultural' }
+        ]},
+        { x: 5, y: 3, type: 'shop', id: 'gift', name: 'Gift Shop', items: [
+          { id: 'maneki', name: 'Maneki-neko', price: 40, type: 'cultural' },
+          { id: 'tea', name: 'Matcha Kit', price: 22, type: 'souvenir' }
+        ]},
+        { x: 11, y: 7, type: 'minigame', id: 'memory', name: 'Arcade Memory Challenge' },
+        { x: 1, y: 7, type: 'airport', name: 'Narita Desk' }
+      ]
+    },
+    paris: {
+      name: 'Paris',
+      palette: { ground: '#d4c4a8', road: '#b8a88a', building: '#8e7a66', accent: '#3498db', park: '#3d6b3d' },
+      mapW: 18, mapH: 14,
+      startX: 3, startY: 8,
+      mission: {
+        id: 'paris_photo',
+        title: 'City of Lights',
+        desc: 'Collect a souvenir, visit the landmark and complete a photography challenge.',
+        goals: { souvenir: false, landmark: false, photos: 0 },
+        target: { souvenir: true, landmark: true, photos: 3 },
+        reward: { money: 210, xp: 48 }
+      },
+      npcs: [
+        { x: 5, y: 6, name: 'Artist', color: '#9b59b6', lines: [
+          "Bonjour!",
+          "The Tower is east — walk up and press E.",
+          "Purple markers are photo spots. Get all three!"
+        ]},
+        { x: 10, y: 4, name: 'Café Owner', color: '#e67e22', lines: [
+          "Un café, perhaps?",
+          "We sell souvenirs you need for the mission.",
+          "Enjoy Paris!"
+        ]},
+        { x: 2, y: 5, name: 'Mime', color: '#ecf0f1', lines: [
+          "...",
+          "(Points toward the Eiffel Tower.)",
+          "(Mimes taking a photo.)"
+        ]}
+      ],
+      objects: [
+        { x: 13, y: 3, type: 'landmark', id: 'eiffel', name: 'Eiffel Tower' },
+        { x: 8, y: 11, type: 'shop', id: 'cafe', name: 'Café de Paris', items: [
+          { id: 'croissant', name: 'Croissant', price: 8, type: 'food', energy: 22 },
+          { id: 'coffee', name: 'Café au Lait', price: 6, type: 'food', energy: 15 },
+          { id: 'magnet', name: 'Eiffel Magnet', price: 15, type: 'souvenir' },
+          { id: 'scarf', name: 'Silk Scarf', price: 55, type: 'souvenir' }
+        ]},
+        { x: 9, y: 6, type: 'photo', id: 'photo1', name: 'Scenic Plaza' },
+        { x: 5, y: 3, type: 'photo', id: 'photo2', name: 'Riverside View' },
+        { x: 14, y: 9, type: 'photo', id: 'photo3', name: 'Garden Overlook' },
+        { x: 1, y: 8, type: 'airport', name: 'CDG Airport Desk' }
+      ]
+    }
+  };
+
+  // Generate open, easily traversable tile maps
+  function generateMap(cityKey) {
+    const c = CITIES[cityKey];
+    const map = [];
+    for (let y = 0; y < c.mapH; y++) {
+      map[y] = [];
+      for (let x = 0; x < c.mapW; x++) {
+        let t = 0; // walkable ground by default
+        // Soft border (walkable edge strip, solid only on absolute edge)
+        if (x === 0 || y === 0 || x === c.mapW - 1 || y === c.mapH - 1) t = 1;
+        // Wide roads (always walkable)
+        if (y === 6 || y === 7 || x === 4 || x === 8 || x === 12) t = 2;
+        // City-specific ground flavor (still walkable)
+        if (cityKey === 'nyc' && x >= 7 && x <= 11 && y >= 1 && y <= 4) t = 4; // park
+        if (cityKey === 'cairo' && x >= 11) t = 3; // sand
+        if (cityKey === 'tokyo' && x >= 12 && y <= 4) t = 4;
+        if (cityKey === 'paris' && x >= 11 && y >= 8) t = 4;
+        map[y][x] = t;
+      }
+    }
+    // Small decorative building clusters placed away from key paths
+    // Format: [x, y, w, h] — kept small and off the main roads
+    const buildings = [
+      [2, 2, 2, 2],
+      [10, 1, 2, 2],
+      [15, 5, 2, 2],
+      [2, 11, 2, 2],
+      [15, 11, 2, 2]
+    ];
+    buildings.forEach(([bx, by, bw, bh]) => {
+      for (let dy = 0; dy < bh; dy++) {
+        for (let dx = 0; dx < bw; dx++) {
+          const tx = bx + dx, ty = by + dy;
+          if (ty > 0 && ty < c.mapH - 1 && tx > 0 && tx < c.mapW - 1) {
+            map[ty][tx] = 1;
+          }
+        }
+      }
+    });
+    // Force every NPC and object tile (and neighbors) to be walkable
+    const clearAround = (ox, oy) => {
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const tx = ox + dx, ty = oy + dy;
+          if (ty > 0 && ty < c.mapH - 1 && tx > 0 && tx < c.mapW - 1) {
+            map[ty][tx] = 0;
+          }
+        }
+      }
+    };
+    c.objects.forEach(o => clearAround(o.x, o.y));
+    c.npcs.forEach(n => clearAround(n.x, n.y));
+    // Ensure start position is clear
+    clearAround(c.startX, c.startY);
+    return map;
+  }
+
+  // ============ PLAYER CLASS ============
+  class Player {
+    constructor(charKey, x, y) {
+      this.charKey = charKey;
+      this.name = CHARACTERS[charKey].name;
+      this.color = CHARACTERS[charKey].color;
+      this.hair = CHARACTERS[charKey].hair;
+      this.perk = CHARACTERS[charKey].perk;
+      this.x = x * TILE + TILE/2;
+      this.y = y * TILE + TILE/2;
+      this.dir = 'down';
+      this.frame = 0;
+      this.frameTimer = 0;
+      this.moving = false;
+      this.money = 1000;
+      this.energy = 100;
+      this.maxEnergy = 100;
+      this.xp = 0;
+      this.level = 1;
+      this.inventory = [];
+      this.discovered = [];
+    }
+    getTile() {
+      return { tx: Math.floor(this.x / TILE), ty: Math.floor(this.y / TILE) };
+    }
+    addItem(item) {
+      const existing = this.inventory.find(i => i.id === item.id);
+      if (existing) existing.qty = (existing.qty || 1) + 1;
+      else this.inventory.push({ ...item, qty: 1 });
+    }
+    hasItem(id) {
+      return this.inventory.some(i => i.id === id);
+    }
+    removeItem(id) {
+      const idx = this.inventory.findIndex(i => i.id === id);
+      if (idx >= 0) {
+        if (this.inventory[idx].qty > 1) this.inventory[idx].qty--;
+        else this.inventory.splice(idx, 1);
+      }
+    }
+    addXP(amount) {
+      this.xp += amount;
+      while (this.xp >= this.level * 50) {
+        this.xp -= this.level * 50;
+        this.level++;
+        notify(`Level Up! Now Level ${this.level}`);
+      }
+    }
+  }
+
+  // ============ DRAWING HELPERS (Pixel Art Style) ============
+  function drawPixelRect(x, y, w, h, color) {
+    ctx.fillStyle = color;
+    ctx.fillRect(Math.floor(x), Math.floor(y), w, h);
+  }
+
+  function drawBuilding(sx, sy, w, h, palette, variant) {
+    const base = palette.building;
+    drawPixelRect(sx, sy, w, h, base);
+    // Windows
+    const winColor = variant === 1 ? '#87ceeb' : variant === 2 ? '#ffd700' : '#a0d8ef';
+    for (let wy = sy + 6; wy < sy + h - 8; wy += 10) {
+      for (let wx = sx + 4; wx < sx + w - 6; wx += 10) {
+        drawPixelRect(wx, wy, 5, 5, winColor);
+        drawPixelRect(wx + 1, wy + 1, 3, 3, '#1a2a3a');
+      }
+    }
+    // Roof accent
+    drawPixelRect(sx, sy, w, 4, palette.accent);
+    // Door
+    drawPixelRect(sx + w/2 - 5, sy + h - 14, 10, 14, '#3a2a1a');
+  }
+
+  function drawTree(sx, sy) {
+    drawPixelRect(sx + 6, sy + 18, 6, 10, '#5d4037');
+    drawPixelRect(sx + 2, sy + 4, 14, 16, '#2e7d32');
+    drawPixelRect(sx + 4, sy + 2, 10, 6, '#388e3c');
+    drawPixelRect(sx + 6, sy, 6, 4, '#43a047');
+  }
+
+  function drawPalm(sx, sy) {
+    drawPixelRect(sx + 7, sy + 12, 4, 16, '#6d4c41');
+    // Fronds
+    ctx.fillStyle = '#2e7d32';
+    ctx.beginPath();
+    ctx.moveTo(sx + 9, sy + 14);
+    ctx.lineTo(sx, sy + 4);
+    ctx.lineTo(sx + 6, sy + 10);
+    ctx.lineTo(sx + 9, sy + 6);
+    ctx.lineTo(sx + 12, sy + 10);
+    ctx.lineTo(sx + 18, sy + 4);
+    ctx.lineTo(sx + 9, sy + 14);
+    ctx.fill();
+  }
+
+  function drawPyramid(sx, sy, size) {
+    ctx.fillStyle = '#d4a017';
+    ctx.beginPath();
+    ctx.moveTo(sx + size/2, sy);
+    ctx.lineTo(sx, sy + size);
+    ctx.lineTo(sx + size, sy + size);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#b8860b';
+    ctx.beginPath();
+    ctx.moveTo(sx + size/2, sy);
+    ctx.lineTo(sx + size/2, sy + size);
+    ctx.lineTo(sx + size, sy + size);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  function drawEiffel(sx, sy) {
+    // Simplified Eiffel silhouette
+    ctx.fillStyle = '#5d4e37';
+    ctx.fillRect(sx + 14, sy + 40, 4, 20);
+    ctx.beginPath();
+    ctx.moveTo(sx + 16, sy);
+    ctx.lineTo(sx + 4, sy + 50);
+    ctx.lineTo(sx + 10, sy + 50);
+    ctx.lineTo(sx + 16, sy + 20);
+    ctx.lineTo(sx + 22, sy + 50);
+    ctx.lineTo(sx + 28, sy + 50);
+    ctx.closePath();
+    ctx.fill();
+    // Cross beams
+    ctx.strokeStyle = '#3e3424';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(sx + 8, sy + 30); ctx.lineTo(sx + 24, sy + 30);
+    ctx.moveTo(sx + 10, sy + 40); ctx.lineTo(sx + 22, sy + 40);
+    ctx.stroke();
+  }
+
+  function drawCharacter(px, py, color, hair, dir, frame, scale = 1) {
+    const s = scale;
+    const ox = px - 8 * s;
+    const oy = py - 12 * s;
+    // Shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.beginPath();
+    ctx.ellipse(px, py + 6*s, 7*s, 3*s, 0, 0, Math.PI*2);
+    ctx.fill();
+    // Legs
+    const legOff = (frame % 2 === 0 && (dir === 'left' || dir === 'right')) ? 2 : 0;
+    ctx.fillStyle = '#2c3e50';
+    if (dir === 'left' || dir === 'right') {
+      drawPixelRect(ox + 3*s, oy + 18*s, 4*s, 6*s + legOff, '#2c3e50');
+      drawPixelRect(ox + 9*s, oy + 18*s, 4*s, 6*s - legOff, '#2c3e50');
+    } else {
+      drawPixelRect(ox + 4*s, oy + 18*s, 3*s, 6*s, '#2c3e50');
+      drawPixelRect(ox + 9*s, oy + 18*s, 3*s, 6*s, '#2c3e50');
+    }
+    // Body
+    ctx.fillStyle = color;
+    drawPixelRect(ox + 3*s, oy + 10*s, 10*s, 10*s, color);
+    // Head
+    ctx.fillStyle = '#f5c6a5';
+    drawPixelRect(ox + 4*s, oy + 2*s, 8*s, 8*s, '#f5c6a5');
+    // Hair
+    ctx.fillStyle = hair;
+    drawPixelRect(ox + 3*s, oy, 10*s, 4*s, hair);
+    if (dir === 'down') {
+      drawPixelRect(ox + 3*s, oy + 3*s, 2*s, 3*s, hair);
+      drawPixelRect(ox + 11*s, oy + 3*s, 2*s, 3*s, hair);
+    }
+    // Eyes
+    ctx.fillStyle = '#222';
+    if (dir === 'down') {
+      drawPixelRect(ox + 5*s, oy + 5*s, 2*s, 2*s, '#222');
+      drawPixelRect(ox + 9*s, oy + 5*s, 2*s, 2*s, '#222');
+    } else if (dir === 'up') {
+      // back of head
+    } else if (dir === 'left') {
+      drawPixelRect(ox + 5*s, oy + 5*s, 2*s, 2*s, '#222');
+    } else {
+      drawPixelRect(ox + 9*s, oy + 5*s, 2*s, 2*s, '#222');
+    }
+  }
+
+  function drawNPC(px, py, color, frame) {
+    drawCharacter(px, py, color, '#333', 'down', frame, 0.9);
+  }
+
+  // ============ RENDER WORLD ============
+  function renderWorld() {
+    const city = CITIES[state.currentCity];
+    const map = state.maps[state.currentCity];
+    const pal = city.palette;
+    const cam = state.camera;
+
+    // Clear
+    ctx.fillStyle = pal.ground;
+    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+
+    // Draw tiles
+    const startTX = Math.max(0, Math.floor(cam.x / TILE) - 1);
+    const startTY = Math.max(0, Math.floor(cam.y / TILE) - 1);
+    const endTX = Math.min(city.mapW, startTX + VIEW_W + 2);
+    const endTY = Math.min(city.mapH, startTY + VIEW_H + 2);
+
+    for (let ty = startTY; ty < endTY; ty++) {
+      for (let tx = startTX; tx < endTX; tx++) {
+        const t = map[ty][tx];
+        const sx = tx * TILE - cam.x;
+        const sy = ty * TILE - cam.y;
+        if (t === 0) {
+          drawPixelRect(sx, sy, TILE, TILE, pal.ground);
+          // subtle noise
+          if ((tx + ty) % 3 === 0) drawPixelRect(sx + 8, sy + 8, 4, 4, 'rgba(0,0,0,0.05)');
+        } else if (t === 1) {
+          // Building block - detailed later in object pass
+          drawPixelRect(sx, sy, TILE, TILE, pal.building);
+        } else if (t === 2) {
+          drawPixelRect(sx, sy, TILE, TILE, pal.road);
+          // road markings
+          if (ty === 9 || ty === 10) {
+            drawPixelRect(sx + 12, sy + 14, 8, 2, '#f1c40f');
+          }
+        } else if (t === 3) {
+          drawPixelRect(sx, sy, TILE, TILE, '#c2a878');
+          if ((tx * ty) % 5 === 0) drawPixelRect(sx + 10, sy + 10, 3, 3, '#a89060');
+        } else if (t === 4) {
+          drawPixelRect(sx, sy, TILE, TILE, pal.park);
+        }
+      }
+    }
+
+    // Draw detailed buildings over solid tiles (grouped)
+    for (let ty = 1; ty < city.mapH - 1; ty++) {
+      for (let tx = 1; tx < city.mapW - 1; tx++) {
+        if (map[ty][tx] === 1 && (map[ty][tx-1] !== 1 || map[ty-1][tx] !== 1)) {
+          // top-left of a building cluster
+          let bw = 1, bh = 1;
+          while (tx + bw < city.mapW && map[ty][tx+bw] === 1) bw++;
+          while (ty + bh < city.mapH && map[ty+bh][tx] === 1) bh++;
+          const sx = tx * TILE - cam.x;
+          const sy = ty * TILE - cam.y;
+          drawBuilding(sx, sy, bw * TILE, bh * TILE, pal, (tx + ty) % 3);
+        }
+      }
+    }
+
+    // Special landmarks
+    city.objects.forEach(obj => {
+      const sx = obj.x * TILE - cam.x + TILE/2;
+      const sy = obj.y * TILE - cam.y + TILE/2;
+      if (obj.type === 'landmark') {
+        if (state.currentCity === 'cairo' && obj.id.includes('pyramid')) {
+          drawPyramid(sx - 24, sy - 30, 48);
+        } else if (state.currentCity === 'paris' && obj.id === 'eiffel') {
+          drawEiffel(sx - 16, sy - 50);
+        } else {
+          // Generic landmark marker
+          ctx.fillStyle = '#ffd166';
+          ctx.beginPath();
+          ctx.arc(sx, sy - 10, 10, 0, Math.PI*2);
+          ctx.fill();
+          ctx.fillStyle = '#000';
+          ctx.font = '10px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('★', sx, sy - 6);
+        }
+      } else if (obj.type === 'airport') {
+        drawPixelRect(sx - 14, sy - 10, 28, 20, '#3498db');
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 9px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('✈', sx, sy + 3);
+      } else if (obj.type === 'shop') {
+        drawPixelRect(sx - 12, sy - 8, 24, 18, '#27ae60');
+        ctx.fillStyle = '#fff';
+        ctx.font = '10px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('$', sx, sy + 3);
+      } else if (obj.type === 'artifact' || obj.type === 'photo' || obj.type === 'minigame') {
+        ctx.fillStyle = obj.type === 'artifact' ? '#f1c40f' : '#9b59b6';
+        ctx.beginPath();
+        ctx.arc(sx, sy, 8, 0, Math.PI*2);
+        ctx.fill();
+      }
+    });
+
+    // Trees / palms
+    if (state.currentCity === 'cairo') {
+      [[3,3],[8,2],[17,12],[4,13]].forEach(([tx,ty]) => {
+        drawPalm(tx * TILE - cam.x + 6, ty * TILE - cam.y + 4);
+      });
+    } else {
+      [[3,3],[11,2],[18,13],[7,13]].forEach(([tx,ty]) => {
+        if (map[ty] && map[ty][tx] === 0) drawTree(tx * TILE - cam.x + 6, ty * TILE - cam.y + 4);
+      });
+    }
+
+    // NPCs
+    city.npcs.forEach(npc => {
+      const sx = npc.x * TILE - cam.x + TILE/2;
+      const sy = npc.y * TILE - cam.y + TILE/2;
+      drawNPC(sx, sy, npc.color, state.animFrame);
+      // Name tag when close
+      const p = state.player;
+      if (p && Math.hypot(p.x - (npc.x*TILE+TILE/2), p.y - (npc.y*TILE+TILE/2)) < 70) {
+        ctx.fillStyle = 'rgba(0,0,0,0.6)';
+        ctx.fillRect(sx - 30, sy - 28, 60, 12);
+        ctx.fillStyle = '#fff';
+        ctx.font = '8px "Press Start 2P", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(npc.name.split(' ')[0], sx, sy - 19);
+      }
+    });
+
+    // Player
+    const p = state.player;
+    if (p) {
+      drawCharacter(p.x - cam.x, p.y - cam.y, p.color, p.hair, p.dir, p.frame);
+      // Interaction indicator
+      const near = findNearbyInteractable();
+      if (near) {
+        ctx.fillStyle = '#ffd166';
+        ctx.font = '14px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('!', p.x - cam.x, p.y - cam.y - 22);
+      }
+    }
+
+    // City name watermark
+    ctx.fillStyle = 'rgba(255,255,255,0.15)';
+    ctx.font = 'bold 14px "Press Start 2P", monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText(city.name, 12, CANVAS_H - 12);
+  }
+
+  // ============ GAME LOGIC ============
+  function findNearbyInteractable() {
+    const p = state.player;
+    if (!p) return null;
+    const city = CITIES[state.currentCity];
+    // NPCs
+    for (const npc of city.npcs) {
+      const nx = npc.x * TILE + TILE/2;
+      const ny = npc.y * TILE + TILE/2;
+      if (Math.hypot(p.x - nx, p.y - ny) < INTERACT_DIST) return { type: 'npc', data: npc };
+    }
+    // Objects
+    for (const obj of city.objects) {
+      const ox = obj.x * TILE + TILE/2;
+      const oy = obj.y * TILE + TILE/2;
+      if (Math.hypot(p.x - ox, p.y - oy) < INTERACT_DIST) return { type: 'object', data: obj };
+    }
+    return null;
+  }
+
+  function isSolid(tx, ty) {
+    const map = state.maps[state.currentCity];
+    const city = CITIES[state.currentCity];
+    if (tx < 0 || ty < 0 || tx >= city.mapW || ty >= city.mapH) return true;
+    return map[ty][tx] === 1;
+  }
+
+  function tryMove(dx, dy, dt) {
+    const p = state.player;
+    if (!p || p.energy <= 0) return;
+    const speed = PLAYER_SPEED * (p.perk === 'energy' ? 1.05 : 1);
+    const nx = p.x + dx * speed * dt;
+    const ny = p.y + dy * speed * dt;
+    // Collision box
+    const margin = 6;
+    const corners = [
+      [nx - margin, ny - margin],
+      [nx + margin, ny - margin],
+      [nx - margin, ny + margin],
+      [nx + margin, ny + margin]
+    ];
+    let blocked = false;
+    for (const [cx, cy] of corners) {
+      if (isSolid(Math.floor(cx / TILE), Math.floor(cy / TILE))) {
+        blocked = true;
+        break;
+      }
+    }
+    if (!blocked) {
+      p.x = nx;
+      p.y = ny;
+      p.moving = true;
+      // Drain energy slowly
+      state.energyTimer += dt;
+      if (state.energyTimer > 2.5) {
+        state.energyTimer = 0;
+        p.energy = Math.max(0, p.energy - (p.perk === 'energy' ? 1 : 2));
+        updateHUD();
+      }
+    }
+    // Direction
+    if (Math.abs(dx) > Math.abs(dy)) p.dir = dx > 0 ? 'right' : 'left';
+    else if (dy !== 0) p.dir = dy > 0 ? 'down' : 'up';
+    // Animation
+    p.frameTimer += dt;
+    if (p.frameTimer > 0.15) {
+      p.frameTimer = 0;
+      p.frame = (p.frame + 1) % 4;
+    }
+  }
+
+  function interact() {
+    if (state.mode !== 'playing') return;
+    const near = findNearbyInteractable();
+    if (!near) return;
+    if (near.type === 'npc') {
+      startDialogue(near.data.name, near.data.lines);
+    } else if (near.type === 'object') {
+      handleObject(near.data);
+    }
+  }
+
+  function startDialogue(speaker, lines, onComplete) {
+    state.mode = 'dialogue';
+    state.dialogue = { lines: Array.isArray(lines) ? lines : [lines], index: 0, speaker, onComplete: onComplete || null };
+    document.getElementById('dlg-name').textContent = speaker;
+    document.getElementById('dlg-text').textContent = state.dialogue.lines[0];
+    document.getElementById('dialogue').classList.add('active');
+  }
+
+  function advanceDialogue() {
+    state.dialogue.index++;
+    if (state.dialogue.index >= state.dialogue.lines.length) {
+      document.getElementById('dialogue').classList.remove('active');
+      state.mode = 'playing';
+      if (state.dialogue.onComplete) state.dialogue.onComplete();
+    } else {
+      document.getElementById('dlg-text').textContent = state.dialogue.lines[state.dialogue.index];
+    }
+  }
+
+  function handleObject(obj) {
+    const p = state.player;
+    const city = CITIES[state.currentCity];
+    const mission = city.mission;
+    if (obj.type === 'shop') {
+      openShop(obj);
+    } else if (obj.type === 'airport') {
+      openWorldMap();
+    } else if (obj.type === 'landmark') {
+      if (!p.discovered.includes(obj.id)) {
+        p.discovered.push(obj.id);
+        addJournal(`Discovered ${obj.name} in ${city.name}`);
+        notify(`Landmark discovered: ${obj.name}`);
+        // Mission progress
+        if (state.currentCity === 'nyc' && mission.goals.landmarks < 3) {
+          mission.goals.landmarks++;
+          updateQuestTracker();
+          checkMissionComplete();
+        }
+        if (state.currentCity === 'cairo' && obj.id.includes('pyramid')) {
+          mission.goals.pyramids = Math.min(2, mission.goals.pyramids + 1);
+          updateQuestTracker();
+          checkMissionComplete();
+        }
+        if (state.currentCity === 'tokyo' && obj.id === 'temple') {
+          mission.goals.temple = true;
+          updateQuestTracker();
+          checkMissionComplete();
+        }
+        if (state.currentCity === 'paris' && obj.id === 'eiffel') {
+          mission.goals.landmark = true;
+          updateQuestTracker();
+          checkMissionComplete();
+        }
+      } else {
+        startDialogue(obj.name, ["You've already explored this landmark."]);
+      }
+    } else if (obj.type === 'artifact') {
+      if (!mission.goals.artifact) {
+        mission.goals.artifact = true;
+        p.addItem({ id: 'scarab', name: 'Ancient Scarab', type: 'quest' });
+        notify('You found the Ancient Scarab!');
+        addJournal('Found the hidden Ancient Scarab in Cairo');
+        updateQuestTracker();
+        checkMissionComplete();
+      } else {
+        startDialogue('Ancient Scarab', ["The artifact has already been claimed."]);
+      }
+    } else if (obj.type === 'photo') {
+      if (state.currentCity === 'paris') {
+        const key = obj.id;
+        if (!p.discovered.includes(key)) {
+          p.discovered.push(key);
+          mission.goals.photos = Math.min(3, mission.goals.photos + 1);
+          notify(`Photo taken: ${obj.name} (${mission.goals.photos}/3)`);
+          updateQuestTracker();
+          checkMissionComplete();
+        } else {
+          notify('You already photographed this spot.');
+        }
+      }
+    } else if (obj.type === 'minigame') {
+      startMinigame(obj.id);
+    }
+  }
+
+  function checkMissionComplete() {
+    const city = CITIES[state.currentCity];
+    const m = city.mission;
+    if (state.missions[m.id]) return; // already completed
+    let done = true;
+    for (const k of Object.keys(m.target)) {
+      if (m.goals[k] < m.target[k] && m.goals[k] !== m.target[k]) done = false;
+      if (typeof m.target[k] === 'boolean' && m.goals[k] !== m.target[k]) done = false;
+    }
+    // Special checks
+    if (state.currentCity === 'nyc') {
+      done = m.goals.landmarks >= 3 && m.goals.pizza === true;
+    } else if (state.currentCity === 'cairo') {
+      done = m.goals.pyramids >= 2 && m.goals.artifact === true;
+    } else if (state.currentCity === 'tokyo') {
+      done = m.goals.items >= 3 && m.goals.temple === true;
+    } else if (state.currentCity === 'paris') {
+      done = m.goals.souvenir && m.goals.landmark && m.goals.photos >= 3;
+    }
+    if (done) {
+      state.missions[m.id] = true;
+      let rewardMoney = m.reward.money;
+      if (state.player.perk === 'reward') rewardMoney = Math.floor(rewardMoney * 1.25);
+      state.player.money += rewardMoney;
+      state.player.addXP(m.reward.xp);
+      state.stamps[state.currentCity] = true;
+      state.unlocked = { nyc: true, cairo: true, tokyo: true, paris: true };
+      notify(`Mission complete! +$${rewardMoney}`);
+      addJournal(`Completed mission: ${m.title}`);
+      updateHUD();
+      // Check full completion
+      if (Object.values(state.stamps).every(Boolean)) {
+        setTimeout(() => {
+          state.mode = 'complete';
+          document.getElementById('final-level').textContent = state.player.level;
+          document.getElementById('final-money').textContent = state.player.money;
+          showOverlay('complete');
+        }, 1500);
+      }
+      saveGame();
+    }
+  }
+
+  function openShop(obj) {
+    state.mode = 'shop';
+    state.shopData = obj;
+    document.getElementById('shop-title').textContent = obj.name;
+    const list = document.getElementById('shop-items');
+    list.innerHTML = '';
+    const discount = state.player.perk === 'discount' ? 0.8 : 1;
+    obj.items.forEach(item => {
+      const price = Math.floor(item.price * discount);
+      const div = document.createElement('div');
+      div.className = 'shop-item';
+      div.innerHTML = `
+        <div style="color:#ffd166;margin-bottom:4px">${item.name}</div>
+        <div style="color:#aaa;font-size:9px;margin-bottom:8px">$${price}${item.energy ? ' · +' + item.energy + ' Energy' : ''}</div>
+        <button class="btn" style="font-size:10px;padding:6px 10px" data-buy="${item.id}">Buy</button>
+      `;
+      list.appendChild(div);
+    });
+    list.querySelectorAll('[data-buy]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.buy;
+        const item = obj.items.find(i => i.id === id);
+        const price = Math.floor(item.price * discount);
+        if (state.player.money >= price) {
+          state.player.money -= price;
+          if (item.type === 'food') {
+            state.player.energy = Math.min(state.player.maxEnergy, state.player.energy + item.energy);
+            notify(`Ate ${item.name} · Energy restored`);
+          } else {
+            state.player.addItem(item);
+            notify(`Bought ${item.name}`);
+            // Mission progress for cultural / souvenir
+            const m = CITIES[state.currentCity].mission;
+            if (state.currentCity === 'tokyo' && item.type === 'cultural') {
+              m.goals.items = Math.min(3, m.goals.items + 1);
+              updateQuestTracker();
+              checkMissionComplete();
+            }
+            if (state.currentCity === 'paris' && item.type === 'souvenir') {
+              m.goals.souvenir = true;
+              updateQuestTracker();
+              checkMissionComplete();
+            }
+            if (state.currentCity === 'nyc' && item.id === 'pizza') {
+              m.goals.pizza = true;
+              updateQuestTracker();
+              checkMissionComplete();
+            }
+          }
+          updateHUD();
+          saveGame();
+        } else {
+          notify('Not enough money!');
+        }
+      });
+    });
+    showOverlay('shop');
+  }
+
+  function openWorldMap() {
+    state.mode = 'map';
+    const grid = document.getElementById('map-grid');
+    grid.innerHTML = '';
+    const cities = [
+      { key: 'nyc', name: 'New York', cost: 0, flag: '🇺🇸' },
+      { key: 'cairo', name: 'Cairo', cost: 250, flag: '🇪🇬' },
+      { key: 'tokyo', name: 'Tokyo', cost: 320, flag: '🇯🇵' },
+      { key: 'paris', name: 'Paris', cost: 280, flag: '🇫🇷' }
+    ];
+    cities.forEach(c => {
+      const current = state.currentCity === c.key;
+      const div = document.createElement('div');
+      div.className = 'map-card' + (current ? ' current' : '');
+      div.innerHTML = `
+        <div style="font-size:24px">${c.flag}</div>
+        <div style="color:#ffd166;margin:6px 0">${c.name}</div>
+        <div style="font-size:9px;color:#aaa">${current ? 'You are here' : 'Cost: $' + c.cost}</div>
+      `;
+      if (!current) {
+        div.addEventListener('click', () => {
+          if (state.player.money >= c.cost) {
+            state.player.money -= c.cost;
+            travelTo(c.key);
+            hideOverlay('worldmap');
+            state.mode = 'playing';
+            notify(`Arrived in ${c.name}!`);
+            updateHUD();
+            saveGame();
+          } else {
+            notify('Not enough money for the ticket!');
+          }
+        });
+      }
+      grid.appendChild(div);
+    });
+    showOverlay('worldmap');
+  }
+
+  function travelTo(cityKey) {
+    state.currentCity = cityKey;
+    const c = CITIES[cityKey];
+    state.player.x = c.startX * TILE + TILE/2;
+    state.player.y = c.startY * TILE + TILE/2;
+    state.camera.x = 0;
+    state.camera.y = 0;
+    updateQuestTracker();
+    updateHUD();
+  }
+
+  function startMinigame(id) {
+    state.mode = 'minigame';
+    state.minigame = { id, started: false };
+    const title = document.getElementById('mg-title');
+    const desc = document.getElementById('mg-desc');
+    const area = document.getElementById('mg-area');
+    area.innerHTML = '';
+    if (id === 'memory') {
+      title.textContent = 'Memory Match — Tokyo Arcade';
+      desc.textContent = 'Match all pairs of cultural icons. Find 4 pairs!';
+      // Create memory board
+      const icons = ['🌸', '🍣', '⛩️', '🎌', '🌸', '🍣', '⛩️', '🎌'];
+      // shuffle
+      for (let i = icons.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [icons[i], icons[j]] = [icons[j], icons[i]];
+      }
+      const board = document.createElement('div');
+      board.id = 'memory-board';
+      let flipped = [];
+      let matched = 0;
+      icons.forEach((icon, idx) => {
+        const card = document.createElement('div');
+        card.className = 'memory-card';
+        card.dataset.icon = icon;
+        card.dataset.idx = idx;
+        card.textContent = '?';
+        card.addEventListener('click', () => {
+          if (card.classList.contains('flipped') || card.classList.contains('matched') || flipped.length >= 2) return;
+          card.classList.add('flipped');
+          card.textContent = icon;
+          flipped.push(card);
+          if (flipped.length === 2) {
+            if (flipped[0].dataset.icon === flipped[1].dataset.icon) {
+              flipped.forEach(c => c.classList.add('matched'));
+              matched++;
+              flipped = [];
+              if (matched >= 4) {
+                // Win
+                const reward = state.player.perk === 'reward' ? 90 : 70;
+                state.player.money += reward;
+                state.player.addXP(25);
+                // Cultural item progress
+                const m = CITIES.tokyo.mission;
+                m.goals.items = Math.min(3, m.goals.items + 1);
+                notify(`Memory Master! +$${reward}`);
+                updateQuestTracker();
+                checkMissionComplete();
+                updateHUD();
+                saveGame();
+                setTimeout(() => {
+                  hideOverlay('minigame');
+                  state.mode = 'playing';
+                }, 1200);
+              }
+            } else {
+              setTimeout(() => {
+                flipped.forEach(c => {
+                  c.classList.remove('flipped');
+                  c.textContent = '?';
+                });
+                flipped = [];
+              }, 700);
+            }
+          }
+        });
+        board.appendChild(card);
+      });
+      area.appendChild(board);
+    }
+    showOverlay('minigame');
+  }
+
+  // ============ UI HELPERS ============
+  function showOverlay(id) {
+    document.querySelectorAll('.overlay').forEach(o => o.classList.remove('active'));
+    const el = document.getElementById(id);
+    if (el) el.classList.add('active');
+  }
+  function hideOverlay(id) {
+    const el = document.getElementById(id);
+    if (el) el.classList.remove('active');
+  }
+  function notify(msg) {
+    const n = document.getElementById('notification');
+    n.textContent = msg;
+    n.classList.add('show');
+    clearTimeout(state.notifyTimer);
+    state.notifyTimer = setTimeout(() => n.classList.remove('show'), 2500);
+  }
+  function updateHUD() {
+    const p = state.player;
+    if (!p) return;
+    document.getElementById('hud-money').textContent = p.money;
+    document.getElementById('hud-energy').textContent = Math.floor(p.energy);
+    document.getElementById('energy-bar').style.width = (p.energy / p.maxEnergy * 100) + '%';
+    document.getElementById('hud-level').textContent = p.level;
+    const xpNeeded = p.level * 50;
+    document.getElementById('xp-bar').style.width = Math.min(100, (p.xp / xpNeeded * 100)) + '%';
+    document.getElementById('hud-city').textContent = CITIES[state.currentCity].name;
+  }
+  function updateQuestTracker() {
+    const m = CITIES[state.currentCity].mission;
+    if (state.missions[m.id]) {
+      document.getElementById('quest-text').textContent = 'Mission Complete! Explore or travel.';
+      return;
+    }
+    let text = m.desc + '\n';
+    if (state.currentCity === 'nyc') text = `Landmarks ${m.goals.landmarks}/3 · Pizza: ${m.goals.pizza ? '✓' : '✗'}`;
+    else if (state.currentCity === 'cairo') text = `Pyramids ${m.goals.pyramids}/2 · Artifact: ${m.goals.artifact ? '✓' : '✗'}`;
+    else if (state.currentCity === 'tokyo') text = `Cultural items ${m.goals.items}/3 · Temple: ${m.goals.temple ? '✓' : '✗'}`;
+    else if (state.currentCity === 'paris') text = `Souvenir: ${m.goals.souvenir?'✓':'✗'} · Tower: ${m.goals.landmark?'✓':'✗'} · Photos ${m.goals.photos}/3`;
+    document.getElementById('quest-text').textContent = text;
+  }
+  function addJournal(entry) {
+    state.journal.unshift({ text: entry, time: new Date().toLocaleString() });
+    if (state.journal.length > 30) state.journal.pop();
+  }
+  function refreshInventoryUI() {
+    const list = document.getElementById('inv-list');
+    list.innerHTML = '';
+    if (state.player.inventory.length === 0) {
+      list.innerHTML = '<div style="color:#888;font-size:10px">No items yet</div>';
+    } else {
+      state.player.inventory.forEach(item => {
+        const d = document.createElement('div');
+        d.className = 'inv-item';
+        d.innerHTML = `${item.name}${item.qty > 1 ? ' ×' + item.qty : ''}<br><span style="color:#888;font-size:8px">${item.type || ''}</span>`;
+        list.appendChild(d);
+      });
+    }
+    document.getElementById('inv-money').textContent = state.player.money;
+    const stamps = document.getElementById('stamps');
+    stamps.innerHTML = '';
+    ['nyc','cairo','tokyo','paris'].forEach(k => {
+      const s = document.createElement('div');
+      s.className = 'stamp' + (state.stamps[k] ? ' collected' : '');
+      s.textContent = state.stamps[k] ? '✓' : '?';
+      s.title = CITIES[k].name;
+      stamps.appendChild(s);
+    });
+  }
+  function refreshJournalUI() {
+    const el = document.getElementById('journal-content');
+    if (state.journal.length === 0) {
+      el.innerHTML = '<p style="color:#888">Your journey begins...</p>';
+    } else {
+      el.innerHTML = state.journal.map(j => `<div style="margin-bottom:10px;border-bottom:1px solid #333;padding-bottom:6px"><span style="color:#7bdff2">${j.time}</span><br>${j.text}</div>`).join('');
+    }
+  }
+
+  // ============ SAVE / LOAD (safe for sandboxed environments) ============
+  function storageAvailable() {
+    try {
+      const k = '__tripsync_test__';
+      localStorage.setItem(k, '1');
+      localStorage.removeItem(k);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+  function saveGame() {
+    if (!state.player || !storageAvailable()) return;
+    try {
+      const data = {
+        charKey: state.player.charKey,
+        x: state.player.x,
+        y: state.player.y,
+        money: state.player.money,
+        energy: state.player.energy,
+        xp: state.player.xp,
+        level: state.player.level,
+        inventory: state.player.inventory,
+        discovered: state.player.discovered,
+        currentCity: state.currentCity,
+        unlocked: state.unlocked,
+        stamps: state.stamps,
+        missions: state.missions,
+        journal: state.journal,
+        missionGoals: {}
+      };
+      Object.keys(CITIES).forEach(k => {
+        data.missionGoals[k] = CITIES[k].mission.goals;
+      });
+      localStorage.setItem('tripsync_save', JSON.stringify(data));
+    } catch (e) { /* ignore in restricted contexts */ }
+  }
+  function loadGame() {
+    if (!storageAvailable()) return false;
+    try {
+      const raw = localStorage.getItem('tripsync_save');
+      if (!raw) return false;
+      const data = JSON.parse(raw);
+      state.selectedChar = data.charKey;
+      state.player = new Player(data.charKey, 0, 0);
+      state.player.x = data.x;
+      state.player.y = data.y;
+      state.player.money = data.money;
+      state.player.energy = data.energy;
+      state.player.xp = data.xp;
+      state.player.level = data.level;
+      state.player.inventory = data.inventory || [];
+      state.player.discovered = data.discovered || [];
+      state.currentCity = data.currentCity;
+      state.unlocked = data.unlocked;
+      state.stamps = data.stamps;
+      state.missions = data.missions || {};
+      state.journal = data.journal || [];
+      if (data.missionGoals) {
+        Object.keys(data.missionGoals).forEach(k => {
+          if (CITIES[k]) CITIES[k].mission.goals = data.missionGoals[k];
+        });
+      }
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+  function hasSave() {
+    if (!storageAvailable()) return false;
+    try {
+      return !!localStorage.getItem('tripsync_save');
+    } catch (e) {
+      return false;
+    }
+  }
+  function clearSave() {
+    if (!storageAvailable()) return;
+    try {
+      localStorage.removeItem('tripsync_save');
+    } catch (e) { /* ignore */ }
+  }
+
+  // ============ INPUT ============
+  window.addEventListener('keydown', e => {
+    if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key)) e.preventDefault();
+    state.keys[e.key.toLowerCase()] = true;
+    if (e.key === 'Escape') {
+      if (state.mode === 'playing') {
+        state.mode = 'pause';
+        showOverlay('pause');
+      } else if (state.mode === 'pause') {
+        hideOverlay('pause');
+        state.mode = 'playing';
+      }
+    }
+    if (state.mode === 'playing') {
+      if (e.key.toLowerCase() === 'e' || e.key === ' ') interact();
+      if (e.key.toLowerCase() === 'm') openWorldMap();
+      if (e.key.toLowerCase() === 'i') {
+        state.mode = 'inventory';
+        refreshInventoryUI();
+        showOverlay('inventory');
+      }
+    } else if (state.mode === 'dialogue') {
+      if (e.key.toLowerCase() === 'e' || e.key === ' ') advanceDialogue();
+    }
+  });
+  window.addEventListener('keyup', e => {
+    state.keys[e.key.toLowerCase()] = false;
+  });
+
+  // Mobile
+  document.querySelectorAll('.dpad-btn').forEach(btn => {
+    const dir = btn.dataset.dir;
+    btn.addEventListener('touchstart', e => { e.preventDefault(); state.touchDir = dir; }, {passive:false});
+    btn.addEventListener('touchend', e => { e.preventDefault(); state.touchDir = null; }, {passive:false});
+    btn.addEventListener('mousedown', () => state.touchDir = dir);
+    btn.addEventListener('mouseup', () => state.touchDir = null);
+    btn.addEventListener('mouseleave', () => state.touchDir = null);
+  });
+  document.getElementById('interact-btn').addEventListener('click', () => {
+    if (state.mode === 'dialogue') advanceDialogue();
+    else interact();
+  });
+
+  // Detect mobile
+  if ('ontouchstart' in window || navigator.maxTouchPoints > 0) {
+    document.getElementById('mobile-controls').classList.add('active');
+    document.getElementById('interact-btn').classList.add('active');
+  }
+
+  // ============ MENU BUTTONS ============
+  document.getElementById('btn-new').addEventListener('click', () => {
+    if (hasSave()) {
+      if (!confirm('Start a new game? Current progress will be lost.')) return;
+      clearSave();
+    }
+    // Reset mission goals
+    Object.keys(CITIES).forEach(k => {
+      const m = CITIES[k].mission;
+      Object.keys(m.goals).forEach(g => {
+        m.goals[g] = typeof m.target[g] === 'boolean' ? false : 0;
+      });
+    });
+    state.unlocked = { nyc: true, cairo: true, tokyo: true, paris: true };
+    state.stamps = { nyc: false, cairo: false, tokyo: false, paris: false };
+    state.missions = {};
+    state.journal = [];
+    showOverlay('char-select');
+    state.mode = 'charSelect';
+  });
+  document.getElementById('btn-continue').addEventListener('click', () => {
+    if (loadGame()) {
+      startPlaying();
+    }
+  });
+  document.getElementById('btn-about').addEventListener('click', () => showOverlay('about'));
+  document.getElementById('btn-close-about').addEventListener('click', () => showOverlay('menu'));
+  document.getElementById('btn-back-menu').addEventListener('click', () => {
+    showOverlay('menu');
+    state.mode = 'menu';
+  });
+
+  // Character select
+  let chosenChar = null;
+  document.querySelectorAll('.char-card').forEach(card => {
+    card.addEventListener('click', () => {
+      document.querySelectorAll('.char-card').forEach(c => c.classList.remove('selected'));
+      card.classList.add('selected');
+      chosenChar = card.dataset.char;
+      document.getElementById('btn-start').disabled = false;
+    });
+  });
+  document.getElementById('btn-start').addEventListener('click', () => {
+    if (!chosenChar) return;
+    state.selectedChar = chosenChar;
+    const c = CITIES.nyc;
+    state.player = new Player(chosenChar, c.startX, c.startY);
+    state.currentCity = 'nyc';
+    addJournal('Began the journey in New York City');
+    startPlaying();
+  });
+
+  function startPlaying() {
+    state.mode = 'playing';
+    hideOverlay('menu');
+    hideOverlay('char-select');
+    document.getElementById('hud').classList.add('active');
+    document.getElementById('quest-tracker').classList.add('active');
+    updateHUD();
+    updateQuestTracker();
+    saveGame();
+  }
+
+  // Pause menu
+  document.getElementById('btn-resume').addEventListener('click', () => {
+    hideOverlay('pause');
+    state.mode = 'playing';
+  });
+  document.getElementById('btn-inventory-p').addEventListener('click', () => {
+    hideOverlay('pause');
+    refreshInventoryUI();
+    showOverlay('inventory');
+    state.mode = 'inventory';
+  });
+  document.getElementById('btn-map-p').addEventListener('click', () => {
+    hideOverlay('pause');
+    openWorldMap();
+  });
+  document.getElementById('btn-passport').addEventListener('click', () => {
+    hideOverlay('pause');
+    refreshInventoryUI();
+    showOverlay('inventory');
+    state.mode = 'inventory';
+  });
+  document.getElementById('btn-journal').addEventListener('click', () => {
+    hideOverlay('pause');
+    refreshJournalUI();
+    showOverlay('journal');
+    state.mode = 'inventory';
+  });
+  document.getElementById('btn-settings').addEventListener('click', () => {
+    hideOverlay('pause');
+    showOverlay('settings');
+  });
+  document.getElementById('btn-quit').addEventListener('click', () => {
+    saveGame();
+    hideOverlay('pause');
+    document.getElementById('hud').classList.remove('active');
+    document.getElementById('quest-tracker').classList.remove('active');
+    showOverlay('menu');
+    state.mode = 'menu';
+    if (hasSave()) document.getElementById('btn-continue').style.display = 'inline-block';
+  });
+  document.getElementById('btn-close-inv').addEventListener('click', () => {
+    hideOverlay('inventory');
+    state.mode = 'playing';
+  });
+  document.getElementById('btn-close-map').addEventListener('click', () => {
+    hideOverlay('worldmap');
+    state.mode = 'playing';
+  });
+  document.getElementById('btn-close-shop').addEventListener('click', () => {
+    hideOverlay('shop');
+    state.mode = 'playing';
+  });
+  document.getElementById('btn-close-journal').addEventListener('click', () => {
+    hideOverlay('journal');
+    state.mode = 'playing';
+  });
+  document.getElementById('btn-close-settings').addEventListener('click', () => {
+    hideOverlay('settings');
+    showOverlay('pause');
+    state.mode = 'pause';
+  });
+  document.getElementById('btn-toggle-sound').addEventListener('click', () => {
+    state.soundOn = !state.soundOn;
+    document.getElementById('btn-toggle-sound').textContent = 'Sound: ' + (state.soundOn ? 'ON' : 'OFF');
+  });
+  document.getElementById('btn-mg-close').addEventListener('click', () => {
+    hideOverlay('minigame');
+    state.mode = 'playing';
+  });
+  document.getElementById('btn-play-again').addEventListener('click', () => {
+    clearSave();
+    location.reload();
+  });
+
+  // Draw character previews
+  function drawPreview(canvasId, charKey) {
+    const c = document.getElementById(canvasId);
+    if (!c) return;
+    const cx = c.getContext('2d');
+    cx.imageSmoothingEnabled = false;
+    const ch = CHARACTERS[charKey];
+    // simple standing sprite
+    cx.fillStyle = '#1a1a2e';
+    cx.fillRect(0,0,64,64);
+    // reuse draw logic scaled
+    const ox = 20, oy = 12;
+    cx.fillStyle = ch.color;
+    cx.fillRect(ox+4, oy+16, 20, 20);
+    cx.fillStyle = '#f5c6a5';
+    cx.fillRect(ox+6, oy+4, 16, 14);
+    cx.fillStyle = ch.hair;
+    cx.fillRect(ox+4, oy, 20, 8);
+    cx.fillStyle = '#222';
+    cx.fillRect(ox+8, oy+8, 4, 4);
+    cx.fillRect(ox+16, oy+8, 4, 4);
+    cx.fillStyle = '#2c3e50';
+    cx.fillRect(ox+6, oy+34, 6, 12);
+    cx.fillRect(ox+16, oy+34, 6, 12);
+  }
+  drawPreview('prev-alex', 'alex');
+  drawPreview('prev-kai', 'kai');
+  drawPreview('prev-sam', 'sam');
+
+  // ============ INIT MAPS ============
+  state.maps = {};
+  Object.keys(CITIES).forEach(k => {
+    state.maps[k] = generateMap(k);
+  });
+
+  // Check for save on load
+  if (hasSave()) {
+    document.getElementById('btn-continue').style.display = 'inline-block';
+  }
+
+  // ============ MAIN LOOP ============
+  function update(dt) {
+    if (state.mode !== 'playing' || !state.player) return;
+    let dx = 0, dy = 0;
+    if (state.keys['w'] || state.keys['arrowup']) dy = -1;
+    if (state.keys['s'] || state.keys['arrowdown']) dy = 1;
+    if (state.keys['a'] || state.keys['arrowleft']) dx = -1;
+    if (state.keys['d'] || state.keys['arrowright']) dx = 1;
+    if (state.touchDir === 'up') dy = -1;
+    if (state.touchDir === 'down') dy = 1;
+    if (state.touchDir === 'left') dx = -1;
+    if (state.touchDir === 'right') dx = 1;
+    if (dx !== 0 || dy !== 0) {
+      // normalize diagonal
+      const len = Math.hypot(dx, dy);
+      tryMove(dx / len, dy / len, dt);
+    } else {
+      state.player.moving = false;
+    }
+    // Camera follow
+    const p = state.player;
+    const city = CITIES[state.currentCity];
+    state.camera.x = Math.max(0, Math.min(p.x - CANVAS_W / 2, city.mapW * TILE - CANVAS_W));
+    state.camera.y = Math.max(0, Math.min(p.y - CANVAS_H / 2, city.mapH * TILE - CANVAS_H));
+  }
+
+  function loop(timestamp) {
+    const dt = Math.min(0.05, (timestamp - state.lastTime) / 1000 || 0.016);
+    state.lastTime = timestamp;
+    state.animFrame = Math.floor(timestamp / 200) % 4;
+
+    update(dt);
+    if (state.mode === 'playing' || state.mode === 'dialogue') {
+      renderWorld();
+    }
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  // Prevent context menu on long press
+  window.addEventListener('contextmenu', e => e.preventDefault());
+})();
+</script>
+</body>
+</html>
