@@ -7,7 +7,7 @@ The game combines international exploration with interactive storytelling and re
 
 ## 🚀 Project Repository
 
-[View TripSync](https://github.com/Musfiqs/index)
+[View TripSync]([https://github.com/Musfiqs/index](https://musfiqs.github.io/index/))
 
 ## Destinations
 
